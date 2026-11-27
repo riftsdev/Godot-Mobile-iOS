@@ -1,0 +1,55 @@
+name: iOS - empacotar editor experimental
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: 'ID da compilação bem-sucedida do editor'
+        required: true
+        default: '46080174041'
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar biblioteca ARM64 da compilação anterior
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-editor-diagnostico
+          path: input
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Baixar fontes originais para licenças
+        uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: 4.5-stable
+          path: upstream
+          persist-credentials: false
+      - name: Ligar executável e empacotar IPA sem assinatura
+        run: bash scripts/package-editor.sh
+      - name: Publicar IPA somente se gerado
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Godot-Mobile-iOS-unsigned
+          path: package/*.ipa
+          if-no-files-found: error
+      - name: Publicar diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-editor-link-logs
+          path: package/*.txt
+          if-no-files-found: warn
+      - name: Guardar saída do linker
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-editor-link-output
+          path: package/link.log
+          if-no-files-found: warn
