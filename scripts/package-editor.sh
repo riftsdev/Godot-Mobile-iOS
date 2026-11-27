@@ -18,8 +18,14 @@ for framework in "${frameworks[@]}"; do
     flags+=(-framework "$framework")
   fi
 done
+# O exportador oficial fornece esses hooks no aplicativo host.
+# Neste primeiro build não há plugins nativos externos a registrar.
+cat > "$OUT/plugin-hooks.cpp" <<'CPP'
+void godot_apple_embedded_plugins_initialize() {}
+void godot_apple_embedded_plugins_deinitialize() {}
+CPP
 set +e
-xcrun --sdk iphoneos clang++ -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -ObjC -Wl,-u,_main "$LIB" "${flags[@]}" -lz -liconv -lbz2 -lcompression -o "$APP/GodotMobile" 2>&1 | tee "$OUT/link.log"
+xcrun --sdk iphoneos clang++ -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -ObjC -Wl,-u,_main "$OUT/plugin-hooks.cpp" "$LIB" "${flags[@]}" -lz -liconv -lbz2 -lcompression -o "$APP/GodotMobile" 2>&1 | tee "$OUT/link.log"
 status=${PIPESTATUS[0]}
 set -e
 [[ "$status" == 0 ]] || exit "$status"
@@ -27,7 +33,7 @@ chmod 755 "$APP/GodotMobile"
 # O process_args() oficial lê godot_cmdline do Info.plist.
 python3 - "$APP/Info.plist" <<'PY'
 import sys, plistlib
-info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.1", CFBundleVersion="2", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
+info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.1", CFBundleVersion="3", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
 info["UISupportedInterfaceOrientations~ipad"] = info["UISupportedInterfaceOrientations"]
 with open(sys.argv[1], "wb") as f:
     plistlib.dump(info, f)
