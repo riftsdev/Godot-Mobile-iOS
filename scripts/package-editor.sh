@@ -6,7 +6,8 @@ LIB="$(find "$ROOT/input" -type f -name 'libgodot.ios.editor.arm64.a' -print -qu
 OUT="$ROOT/package"
 APP="$OUT/Payload/GodotMobile.app"
 mkdir -p "$APP"
-xcrun lipo -verify_arch arm64 "$LIB"
+xcrun lipo "$LIB" -verify_arch arm64 2>&1 | tee "$OUT/architecture.txt"
+xcrun lipo -info "$LIB" | tee -a "$OUT/architecture.txt"
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 # Teste de ligação com o entry point e UIApplicationDelegate oficiais
 # que já estão contidos na biblioteca. Não recompila a engine.
