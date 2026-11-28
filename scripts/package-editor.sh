@@ -54,8 +54,11 @@ chmod 755 "$APP/GodotMobile"
 # O process_args() oficial lê godot_cmdline do Info.plist.
 python3 - "$APP/Info.plist" <<'PY'
 import sys, plistlib
-info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.1", CFBundleVersion="6", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
+info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.1", CFBundleVersion="7", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
 info["UISupportedInterfaceOrientations~ipad"] = info["UISupportedInterfaceOrientations"]
+# Loose PNG app icons, supported for sideloaded bundles.
+info["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60"], "UIPrerenderedIcon": True}}
+info["CFBundleIcons~ipad"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"], "UIPrerenderedIcon": True}}
 info.update(CFBundleSupportedPlatforms=["iPhoneOS"], DTPlatformName="iphoneos", CFBundleDevelopmentRegion="en", UIRequiredDeviceCapabilities=["arm64"], UIStatusBarHidden=True, NSCameraUsageDescription="Camera for project testing.", NSMicrophoneUsageDescription="Microphone for project testing.", NSPhotoLibraryUsageDescription="Import project assets.")
 with open(sys.argv[1], "wb") as f:
     plistlib.dump(info, f)
@@ -65,6 +68,15 @@ cp "$ROOT/upstream/COPYRIGHT.txt" "$APP/COPYRIGHT-Godot.txt"
 if [[ -f "$ROOT/upstream/misc/dist/ios_xcode/PrivacyInfo.xcprivacy" ]]; then
   cp "$ROOT/upstream/misc/dist/ios_xcode/PrivacyInfo.xcprivacy" "$APP/"
 fi
+# Use the selected Godot Mobile artwork. Generate opaque PNGs at iOS icon sizes.
+ICON="$ROOT/assets/GodotMobileIcon.jpg"
+test -f "$ICON"
+sips -s format png -z 120 120 "$ICON" --out "$APP/AppIcon60x60@2x.png"
+sips -s format png -z 180 180 "$ICON" --out "$APP/AppIcon60x60@3x.png"
+sips -s format png -z 76 76 "$ICON" --out "$APP/AppIcon76x76.png"
+sips -s format png -z 152 152 "$ICON" --out "$APP/AppIcon76x76@2x.png"
+sips -s format png -z 167 167 "$ICON" --out "$APP/AppIcon83.5x83.5@2x.png"
+sips -g pixelWidth -g pixelHeight "$APP"/AppIcon*.png | tee "$OUT/icons.txt"
 plutil -lint "$APP/Info.plist"
 file "$APP/GodotMobile" | tee "$OUT/binary.txt"
 xcrun otool -L "$APP/GodotMobile" | tee "$OUT/dependencies.txt"

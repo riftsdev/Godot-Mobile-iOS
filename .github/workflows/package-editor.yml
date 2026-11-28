@@ -5,7 +5,7 @@ on:
       build_run:
         description: 'ID da compilação bem-sucedida do editor'
         required: true
-        default: '46080174041'
+        default: '46152711196'
         type: string
 permissions:
   contents: read
