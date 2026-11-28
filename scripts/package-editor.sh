@@ -54,8 +54,9 @@ chmod 755 "$APP/GodotMobile"
 # O process_args() oficial lê godot_cmdline do Info.plist.
 python3 - "$APP/Info.plist" <<'PY'
 import sys, plistlib
-info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.1", CFBundleVersion="5", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
+info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.1", CFBundleVersion="6", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
 info["UISupportedInterfaceOrientations~ipad"] = info["UISupportedInterfaceOrientations"]
+info.update(CFBundleSupportedPlatforms=["iPhoneOS"], DTPlatformName="iphoneos", CFBundleDevelopmentRegion="en", UIRequiredDeviceCapabilities=["arm64"], UIStatusBarHidden=True, NSCameraUsageDescription="Camera for project testing.", NSMicrophoneUsageDescription="Microphone for project testing.", NSPhotoLibraryUsageDescription="Import project assets.")
 with open(sys.argv[1], "wb") as f:
     plistlib.dump(info, f)
 PY
@@ -67,6 +68,12 @@ fi
 plutil -lint "$APP/Info.plist"
 file "$APP/GodotMobile" | tee "$OUT/binary.txt"
 xcrun otool -L "$APP/GodotMobile" | tee "$OUT/dependencies.txt"
-# Sem certificado: este pacote ainda precisa ser assinado e testado.
+# Assinatura ad hoc local: fornece uma assinatura estrutural para o AltStore
+# substituir pela assinatura de desenvolvimento do usuário. Não autoriza instalação.
+codesign --force --sign - --timestamp=none "$APP" 2>&1 | tee "$OUT/codesign.txt"
+codesign --verify --strict --verbose=2 "$APP" 2>&1 | tee -a "$OUT/codesign.txt"
+codesign -d --verbose=4 "$APP" 2>&1 | tee -a "$OUT/codesign.txt"
 cd "$OUT"
-zip -q -r Godot-Mobile-iOS-0.1-unsigned.ipa Payload
+zip -q -r Godot-Mobile-iOS-0.1-resign.ipa Payload
+unzip -tq Godot-Mobile-iOS-0.1-resign.ipa | tee "$OUT/archive.txt"
+
