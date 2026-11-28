@@ -14,6 +14,9 @@ fi
 if [[ "$(git -C "$SRC" describe --tags --exact-match HEAD 2>/dev/null || true)" != "$REF" ]]; then
   echo "Fonte diferente de $REF; use uma cópia limpa." >&2; exit 2
 fi
+if [[ "$TARGET" == editor ]]; then
+  python3 "$ROOT/scripts/patch-ios-keyboard.py" "$SRC" | tee "$OUT/patches.txt"
+fi
 cd "$SRC"
 { git rev-parse HEAD; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; python3 --version; scons --version; } 2>&1 | tee "$OUT/environment.txt"
 # Metal nativo; sem Vulkan/MoltenVK para reduzir dependências iniciais.
