@@ -54,7 +54,7 @@ chmod 755 "$APP/GodotMobile"
 # O process_args() oficial lê godot_cmdline do Info.plist.
 python3 - "$APP/Info.plist" <<'PY'
 import sys, plistlib
-info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.2", CFBundleVersion="10", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
+info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.2.1", CFBundleVersion="11", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
 info["UISupportedInterfaceOrientations~ipad"] = info["UISupportedInterfaceOrientations"]
 # Experimental local game testing: declare Game Mode support.
 info["LSSupportsGameMode"] = True
@@ -88,6 +88,6 @@ codesign --force --sign - --timestamp=none "$APP" 2>&1 | tee "$OUT/codesign.txt"
 codesign --verify --strict --verbose=2 "$APP" 2>&1 | tee -a "$OUT/codesign.txt"
 codesign -d --verbose=4 "$APP" 2>&1 | tee -a "$OUT/codesign.txt"
 cd "$OUT"
-zip -q -r Godot-Mobile-iOS-0.2-resign.ipa Payload
-unzip -tq Godot-Mobile-iOS-0.2-resign.ipa | tee "$OUT/archive.txt"
+zip -q -r Godot-Mobile-iOS-0.2.1-resign.ipa Payload
+unzip -tq Godot-Mobile-iOS-0.2.1-resign.ipa | tee "$OUT/archive.txt"
 
