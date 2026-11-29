@@ -1,0 +1,6 @@
+{
+  "protocol": 1,
+  "command": "ping",
+  "nonce": "godot-mobile-bridge-001",
+  "message": "Ola, Godot Mobile! Mensagem enviada pelo ChatGPT."
+}
