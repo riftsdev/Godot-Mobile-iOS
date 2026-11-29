@@ -1,0 +1,7 @@
+{
+  "protocol": 1,
+  "command": "create_test_cube",
+  "nonce": "godot-mobile-cube-001",
+  "scene": "Mapa",
+  "message": "Criar um cubo laranja de teste. Aguarde aprovacao local."
+}
