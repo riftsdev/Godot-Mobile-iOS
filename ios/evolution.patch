@@ -1,0 +1,552 @@
+diff --git a/drivers/apple_embedded/app_delegate_service.mm b/drivers/apple_embedded/app_delegate_service.mm
+index 07b52b9..267743c 100644
+--- a/drivers/apple_embedded/app_delegate_service.mm
++++ b/drivers/apple_embedded/app_delegate_service.mm
+@@ -49,6 +49,10 @@ extern char **gargv;
+ extern int apple_embedded_main(int, char **);
+ extern void apple_embedded_finish();
+ 
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++#import "gdm_project_browser.inc"
++#endif
++
+ @implementation GDTAppDelegateService
+ 
+ enum {
+@@ -79,6 +83,36 @@ static GDTViewController *mainViewController = nil;
+ 	self.window = [[UIWindow alloc] init];
+ #endif
+ 
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++	NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
++	NSFileManager *fm = NSFileManager.defaultManager;
++	if (![fm fileExistsAtPath:[docs stringByAppendingPathComponent:@".godot-mobile-next-project"]] &&
++			![fm fileExistsAtPath:[docs stringByAppendingPathComponent:@".godot-mobile-next-game"]]) {
++		GDMProjectBrowser *browser = [GDMProjectBrowser new];
++		__weak GDMProjectBrowser *weakBrowser = browser;
++		browser.openProject = ^(NSString *path) {
++			if (path && ![path writeToFile:[docs stringByAppendingPathComponent:@".godot-mobile-next-project"] atomically:YES encoding:NSUTF8StringEncoding error:nullptr]) {
++				UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Falha de abertura" message:@"Não foi possível selecionar o projeto." preferredStyle:UIAlertControllerStyleAlert];
++				[alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
++				[weakBrowser presentViewController:alert animated:YES completion:nil];
++				return;
++			}
++			weakBrowser.openProject = nil;
++			[self gdmStartEngine];
++			if (mainViewController && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
++				OS_AppleEmbedded::get_singleton()->on_focus_in();
++			}
++		};
++		self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:browser];
++		self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
++		[self.window makeKeyAndVisible];
++		return YES;
++	}
++#endif
++	return [self gdmStartEngine];
++}
++
++- (BOOL)gdmStartEngine {
+ 	int err = apple_embedded_main(gargc, gargv);
+ 
+ 	if (err != 0) {
+@@ -147,12 +181,14 @@ static GDTViewController *mainViewController = nil;
+ }
+ 
+ - (void)applicationDidReceiveMemoryWarning:(UIApplication *)application {
++	if (!mainViewController) { return; }
+ 	if (OS::get_singleton()->get_main_loop()) {
+ 		OS::get_singleton()->get_main_loop()->notification(MainLoop::NOTIFICATION_OS_MEMORY_WARNING);
+ 	}
+ }
+ 
+ - (void)applicationWillTerminate:(UIApplication *)application {
++	if (!mainViewController) { return; }
+ 	apple_embedded_finish();
+ }
+ 
+@@ -167,18 +203,22 @@ static GDTViewController *mainViewController = nil;
+ // notification panel by swiping from the upper part of the screen.
+ 
+ - (void)applicationWillResignActive:(UIApplication *)application {
++	if (!mainViewController) { return; }
+ 	OS_AppleEmbedded::get_singleton()->on_focus_out();
+ }
+ 
+ - (void)applicationDidBecomeActive:(UIApplication *)application {
++	if (!mainViewController) { return; }
+ 	OS_AppleEmbedded::get_singleton()->on_focus_in();
+ }
+ 
+ - (void)applicationDidEnterBackground:(UIApplication *)application {
++	if (!mainViewController) { return; }
+ 	OS_AppleEmbedded::get_singleton()->on_enter_background();
+ }
+ 
+ - (void)applicationWillEnterForeground:(UIApplication *)application {
++	if (!mainViewController) { return; }
+ 	OS_AppleEmbedded::get_singleton()->on_exit_background();
+ }
+ 
+diff --git a/drivers/apple_embedded/godot_view_apple_embedded.mm b/drivers/apple_embedded/godot_view_apple_embedded.mm
+index dd6ba3f..5fd966f 100644
+--- a/drivers/apple_embedded/godot_view_apple_embedded.mm
++++ b/drivers/apple_embedded/godot_view_apple_embedded.mm
+@@ -36,6 +36,9 @@
+ 
+ #include "core/config/project_settings.h"
+ #include "core/os/keyboard.h"
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++#include "core/input/input.h"
++#endif
+ #include "core/string/ustring.h"
+ 
+ #import <CoreMotion/CoreMotion.h>
+@@ -47,6 +50,10 @@ static const float earth_gravity = 9.80665;
+ 	UITouch *godot_touches[max_touches];
+ }
+ 
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++@property(nonatomic) NSUInteger gdmButtons;
++@property(nonatomic) CGPoint gdmLastPosition;
++#endif
+ @property(assign, nonatomic) BOOL isActive;
+ 
+ // CADisplayLink available on 3.1+ synchronizes the animation timer & drawing with the refresh rate of the display, only supports animation intervals of 1/60 1/30 & 1/15
+@@ -128,6 +135,12 @@ static const float earth_gravity = 9.80665;
+ 	[self initTouches];
+ 
+ 	self.multipleTouchEnabled = YES;
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++	if (@available(iOS 13.4, *)) {
++		UIHoverGestureRecognizer *hover = [[UIHoverGestureRecognizer alloc] initWithTarget:self action:@selector(gdmHover:)];
++		[self addGestureRecognizer:hover];
++	}
++#endif
+ 
+ 	// Configure and start accelerometer
+ 	if (!self.motionManager) {
+@@ -286,6 +299,10 @@ static const float earth_gravity = 9.80665;
+ 
+ // MARK: - Input
+ 
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++#include "gdm_pointer.inc"
++#endif
++
+ // MARK: Touches
+ 
+ - (void)initTouches {
+@@ -337,6 +354,9 @@ static const float earth_gravity = 9.80665;
+ 
+ - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+ 	for (UITouch *touch in touches) {
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++		if ([self gdmPointer:touch event:event]) { continue; }
++#endif
+ 		int tid = [self getTouchIDForTouch:touch];
+ 		ERR_FAIL_COND(tid == -1);
+ 		CGPoint touchPoint = [touch locationInView:self];
+@@ -346,6 +366,9 @@ static const float earth_gravity = 9.80665;
+ 
+ - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
+ 	for (UITouch *touch in touches) {
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++		if ([self gdmPointer:touch event:event]) { continue; }
++#endif
+ 		int tid = [self getTouchIDForTouch:touch];
+ 		ERR_FAIL_COND(tid == -1);
+ 		CGPoint touchPoint = [touch locationInView:self];
+@@ -358,6 +381,9 @@ static const float earth_gravity = 9.80665;
+ 
+ - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
+ 	for (UITouch *touch in touches) {
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++		if ([self gdmPointer:touch event:event]) { continue; }
++#endif
+ 		int tid = [self getTouchIDForTouch:touch];
+ 		ERR_FAIL_COND(tid == -1);
+ 		[self removeTouch:touch];
+@@ -368,6 +394,9 @@ static const float earth_gravity = 9.80665;
+ 
+ - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
+ 	for (UITouch *touch in touches) {
++#if defined(IOS_ENABLED) && defined(TOOLS_ENABLED)
++		if ([self gdmPointer:touch event:event]) { continue; }
++#endif
+ 		int tid = [self getTouchIDForTouch:touch];
+ 		ERR_FAIL_COND(tid == -1);
+ 		DisplayServerAppleEmbedded::get_singleton()->touches_canceled(tid);
+diff --git a/editor/docks/filesystem_dock.cpp b/editor/docks/filesystem_dock.cpp
+index 0c24b26..aa0913e 100644
+--- a/editor/docks/filesystem_dock.cpp
++++ b/editor/docks/filesystem_dock.cpp
+@@ -2177,8 +2177,8 @@ void FileSystemDock::_ios_open_create_dialog() {
+ 		return;
+ 	}
+ 	String directory = current_path.ends_with("/") ? current_path : current_path.get_base_dir();
+-	ios_create_path->set_text("Destino: " + directory);
+-	ios_create_dialog->popup_centered(Size2i(400, 280) * EDSCALE);
++	ios_create_path->set_text(vformat("Criar em %s\nImportações do iOS ficam em res://Imported/.", directory));
++	ios_create_dialog->popup_centered_clamped(Size2i(440, 270) * EDSCALE, 0.90);
+ }
+ 
+ void FileSystemDock::_ios_create_item(int p_option) {
+@@ -4228,7 +4228,7 @@ FileSystemDock::FileSystemDock() {
+ 	create->connect(SceneStringName(pressed), callable_mp(this, &FileSystemDock::_ios_open_create_dialog));
+ 
+ 	ios_create_dialog = memnew(AcceptDialog);
+-	ios_create_dialog->set_title("Novo arquivo");
++	ios_create_dialog->set_title("Arquivos do projeto");
+ 	ios_create_dialog->set_ok_button_text("Fechar");
+ 	add_child(ios_create_dialog);
+ 	VBoxContainer *create_layout = memnew(VBoxContainer);
+diff --git a/editor/editor_node.cpp b/editor/editor_node.cpp
+index 1bf3b68..a658644 100644
+--- a/editor/editor_node.cpp
++++ b/editor/editor_node.cpp
+@@ -1730,11 +1730,15 @@ void EditorNode::_ios_touch_shortcut(Key p_key, bool p_control, bool p_shift) {
+ 		Ref<InputEventKey> event;
+ 		event.instantiate();
+ 		event->set_keycode(p_key);
+-		event->set_ctrl_pressed(p_control);
+-		event->set_shift_pressed(p_shift);
++		event->set_ctrl_pressed(p_control || ios_modifiers[0]->is_pressed());
++		event->set_alt_pressed(ios_modifiers[1]->is_pressed());
++		event->set_shift_pressed(p_shift || ios_modifiers[2]->is_pressed());
+ 		event->set_pressed(i == 0);
+ 		Input::get_singleton()->parse_input_event(event);
+ 	}
++	for (Button *modifier : ios_modifiers) {
++		modifier->set_pressed_no_signal(false);
++	}
+ }
+ #endif
+ 
+@@ -8067,7 +8071,29 @@ EditorNode::EditorNode() {
+ #ifdef IOS_ENABLED
+ 	// Godot Mobile iOS: touch keyboard shortcuts, without stealing text focus.
+ 	HBoxContainer *mobile_keys = memnew(HBoxContainer);
+-	main_vbox->add_child(mobile_keys);
++	HBoxContainer *mobile_bar = memnew(HBoxContainer);
++	main_vbox->add_child(mobile_bar);
++	Button *toggle_keys = memnew(Button);
++	toggle_keys->set_text("Teclas");
++	toggle_keys->set_focus_mode(Control::FOCUS_NONE);
++	toggle_keys->set_toggle_mode(true);
++	toggle_keys->set_pressed_no_signal(true);
++	mobile_bar->add_child(toggle_keys);
++	ScrollContainer *key_scroll = memnew(ScrollContainer);
++	key_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_SHOW_NEVER);
++	key_scroll->set_vertical_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
++	key_scroll->set_h_size_flags(Control::SIZE_EXPAND_FILL);
++	mobile_bar->add_child(key_scroll);
++	key_scroll->add_child(mobile_keys);
++	toggle_keys->connect(SceneStringName(toggled), callable_mp(static_cast<CanvasItem *>(key_scroll), &CanvasItem::set_visible));
++	const char *modifier_labels[] = { "Ctrl", "Alt", "Shift" };
++	for (int i = 0; i < 3; ++i) {
++		ios_modifiers[i] = memnew(Button);
++		ios_modifiers[i]->set_text(modifier_labels[i]);
++		ios_modifiers[i]->set_focus_mode(Control::FOCUS_NONE);
++		ios_modifiers[i]->set_toggle_mode(true);
++		mobile_keys->add_child(ios_modifiers[i]);
++	}
+ 	mobile_keys->set_alignment(BoxContainer::ALIGNMENT_CENTER);
+ 	struct MobileKey {
+ 		const char *label;
+@@ -8085,6 +8111,9 @@ EditorNode::EditorNode() {
+ 		{ "Ctrl+Z", Key::Z, true, false },
+ 		{ "Ctrl+Y", Key::Y, true, false },
+ 		{ "Salvar", Key::S, true, false },
++		{ "←", Key::LEFT, false, false }, { "→", Key::RIGHT, false, false },
++		{ "↑", Key::UP, false, false }, { "↓", Key::DOWN, false, false },
++		{ "Início", Key::HOME, false, false }, { "Fim", Key::END, false, false },
+ 	};
+ 	for (const MobileKey &shortcut : shortcuts) {
+ 		Button *key_button = memnew(Button);
+diff --git a/editor/editor_node.h b/editor/editor_node.h
+index 8164a44..8871c49 100644
+--- a/editor/editor_node.h
++++ b/editor/editor_node.h
+@@ -552,6 +552,7 @@ private:
+ 	void _menu_option_confirm(int p_option, bool p_confirmed);
+ 
+ #ifdef IOS_ENABLED
++	Button *ios_modifiers[3] = {};
+ 	void _ios_touch_shortcut(Key p_key, bool p_control, bool p_shift);
+ 
+ 	AcceptDialog *ios_export_center = nullptr;
+diff --git a/editor/export/editor_export_platform.cpp b/editor/export/editor_export_platform.cpp
+index 4f29499..5f489cb 100644
+--- a/editor/export/editor_export_platform.cpp
++++ b/editor/export/editor_export_platform.cpp
+@@ -424,6 +424,14 @@ Ref<Texture2D> EditorExportPlatform::get_option_icon(int p_index) const {
+ }
+ 
+ String EditorExportPlatform::find_export_template(const String &template_file_name, String *err) const {
++#ifdef IOS_ENABLED
++	if (template_file_name == "web_nothreads_debug.zip" || template_file_name == "web_nothreads_release.zip") {
++		const String bundled = OS::get_singleton()->get_executable_path().get_base_dir().path_join(template_file_name);
++		if (FileAccess::exists(bundled)) {
++			return bundled;
++		}
++	}
++#endif
+ 	String current_version = GODOT_VERSION_FULL_CONFIG;
+ 	String template_path = EditorPaths::get_singleton()->get_export_templates_dir().path_join(current_version).path_join(template_file_name);
+ 
+diff --git a/editor/run/editor_run_bar.cpp b/editor/run/editor_run_bar.cpp
+index 9317408..940fb4f 100644
+--- a/editor/run/editor_run_bar.cpp
++++ b/editor/run/editor_run_bar.cpp
+@@ -32,6 +32,9 @@
+ 
+ #include "core/config/project_settings.h"
+ #include "core/io/file_access.h"
++#ifdef IOS_ENABLED
++#include "editor/run/game_view_plugin.h"
++#endif
+ #include "core/os/os.h"
+ #include "editor/debugger/editor_debugger_node.h"
+ #include "editor/debugger/script_editor_debugger.h"
+@@ -319,6 +322,22 @@ void EditorRunBar::_run_scene(const String &p_scene_path, const Vector<String> &
+ 
+ 
+ #ifdef IOS_ENABLED
++	if ((bool)EDITOR_GET("run/ios/play_in_game_tab")) {
++		if (!write_movie_file.is_empty()) {
++			EditorNode::get_singleton()->show_accept("Desative Movie Maker para executar na aba Jogo.", "OK");
++			return;
++		}
++		Error player_error = GameView::open_ios_game(run_filename, p_run_args);
++		if (player_error != OK) {
++			EditorNode::get_singleton()->show_accept(vformat("Falha ao preparar o runtime Web: %s. Consulte a Saída.", error_names[player_error]), "OK");
++			return;
++		}
++		editor_run.run_native_notify();
++		_update_play_buttons();
++		stop_button->set_disabled(false);
++		emit_signal(SNAME("play_pressed"));
++		return;
++	}
+ 	// Godot Mobile iOS: queue a standalone game launch.
+ 	const String project_path = ProjectSettings::get_singleton()->get_resource_path();
+ 	if (project_path.is_empty() || project_path.contains("\n") || run_filename.contains("\n") || run_filename.is_empty()) {
+@@ -446,6 +465,9 @@ void EditorRunBar::stop_playing() {
+ 	}
+ 
+ 	current_mode = RunMode::STOPPED;
++#ifdef IOS_ENABLED
++	GameView::stop_ios_game();
++#endif
+ 	editor_run.stop();
+ 	EditorDebuggerNode::get_singleton()->stop();
+ 
+diff --git a/editor/run/game_view_plugin.cpp b/editor/run/game_view_plugin.cpp
+index 288b91a..d58e1dc 100644
+--- a/editor/run/game_view_plugin.cpp
++++ b/editor/run/game_view_plugin.cpp
+@@ -54,6 +54,11 @@
+ #include "scene/gui/separator.h"
+ 
+ #ifdef IOS_ENABLED
++#include "platform/web/export/editor_http_server.h"
++#include "editor/export/editor_export.h"
++#include "editor/export/editor_export_platform.h"
++#include "editor/export/editor_export_preset.h"
++#include "core/crypto/crypto.h"
+ #include "scene/gui/subviewport_container.h"
+ #include "scene/main/viewport.h"
+ #endif
+@@ -405,6 +410,8 @@ void GameView::_show_update_window_wrapper() {
+ 
+ 
+ #ifdef IOS_ENABLED
++#include "gdm_game_view.inc"
++
+ // Godot Mobile iOS: render a scriptless scene in the existing Game workspace.
+ bool GameView::open_ios_preview(Node *p_scene) {
+ 	GameView *view = singleton;
+@@ -859,6 +866,18 @@ void GameView::_camera_override_menu_id_pressed(int p_id) {
+ }
+ 
+ void GameView::_notification(int p_what) {
++#ifdef IOS_ENABLED
++	if (ios_game_server.is_valid()) {
++		if (p_what == NOTIFICATION_INTERNAL_PROCESS || p_what == NOTIFICATION_VISIBILITY_CHANGED) {
++			const Rect2 bounds = panel->get_screen_transform().xform(Rect2(Vector2(), panel->get_size()));
++			gdm_player_layout(bounds, DisplayServer::get_singleton()->window_get_size(), is_visible_in_tree() && !get_tree()->get_root()->get_exclusive_child());
++		} else if (p_what == NOTIFICATION_EXIT_TREE) {
++			gdm_player_close();
++			ios_game_server.unref();
++			ios_game_files.unref();
++		}
++	}
++#endif
+ 	switch (p_what) {
+ 		case NOTIFICATION_TRANSLATION_CHANGED: {
+ 			select_mode_button[RuntimeNodeSelect::SELECT_MODE_SINGLE]->set_tooltip_text(keycode_get_string((Key)KeyModifierMask::CMD_OR_CTRL) + TTR("Alt+RMB: Show list of all nodes at position clicked."));
+diff --git a/editor/run/game_view_plugin.h b/editor/run/game_view_plugin.h
+index 40b6eaf..b61cb33 100644
+--- a/editor/run/game_view_plugin.h
++++ b/editor/run/game_view_plugin.h
+@@ -37,6 +37,11 @@
+ #include "scene/debugger/scene_debugger.h"
+ #include "scene/gui/box_container.h"
+ 
++#ifdef IOS_ENABLED
++#include "core/io/dir_access.h"
++#include "platform/web/export/editor_http_server.h"
++#endif
++
+ class EmbeddedProcessBase;
+ class VSeparator;
+ class WindowWrapper;
+@@ -173,6 +178,8 @@ class GameView : public VBoxContainer {
+ 	Label *state_label = nullptr;
+ 
+ #ifdef IOS_ENABLED
++	Ref<EditorHTTPServer> ios_game_server;
++	Ref<DirAccess> ios_game_files;
+ 	Control *ios_preview = nullptr;
+ 	int ios_previous_screen = -1;
+ 	void _close_ios_preview();
+@@ -240,6 +247,8 @@ public:
+ 
+ 
+ #ifdef IOS_ENABLED
++	static Error open_ios_game(const String &p_scene, const Vector<String> &p_args);
++	static void stop_ios_game();
+ 	static bool open_ios_preview(Node *p_scene);
+ 	static void close_ios_preview();
+ #endif
+diff --git a/editor/scene/3d/node_3d_editor_plugin.cpp b/editor/scene/3d/node_3d_editor_plugin.cpp
+index b59925c..298ff0d 100644
+--- a/editor/scene/3d/node_3d_editor_plugin.cpp
++++ b/editor/scene/3d/node_3d_editor_plugin.cpp
+@@ -6016,7 +6016,12 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
+ 	top_right_vbox->set_anchors_and_offsets_preset(PRESET_TOP_RIGHT, PRESET_MODE_MINSIZE, 10.0 * EDSCALE);
+ 	top_right_vbox->set_h_grow_direction(GROW_DIRECTION_BEGIN);
+ 
++#ifdef IOS_ENABLED
++	// Keep the center of a landscape phone available for picking objects.
++	const int navigation_control_size = CLAMP(int(EDITOR_GET("editors/3d/navigation/touch_pad_size")), 64, 150);
++#else
+ 	const int navigation_control_size = 150;
++#endif
+ 
+ 	position_control = memnew(ViewportNavigationControl);
+ 	position_control->set_navigation_mode(Node3DEditorViewport::NAVIGATION_MOVE);
+diff --git a/editor/settings/editor_settings.cpp b/editor/settings/editor_settings.cpp
+index 9fca8c8..7246664 100644
+--- a/editor/settings/editor_settings.cpp
++++ b/editor/settings/editor_settings.cpp
+@@ -612,6 +612,8 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
+ 	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_ENUM, "interface/touchscreen/touch_actions_panel", 1, touch_actions_panel_hints)
+ 
+ #ifdef IOS_ENABLED
++	EDITOR_SETTING_BASIC(Variant::BOOL, PROPERTY_HINT_NONE, "run/ios/play_in_game_tab", true, "")
++	EDITOR_SETTING_BASIC(Variant::INT, PROPERTY_HINT_RANGE, "editors/3d/navigation/touch_pad_size", 96, "64,150,1")
+ 	// Godot Mobile iOS: editor-only preview quality.
+ 	EDITOR_SETTING_USAGE(Variant::INT, PROPERTY_HINT_ENUM, "editors/3d/mobile_preview_quality", 1, "Performance (65%),Balanced (80%),Project Settings", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED | PROPERTY_USAGE_EDITOR_BASIC_SETTING)
+ #endif
+diff --git a/platform/ios/SCsub b/platform/ios/SCsub
+index a313442..7d6d503 100644
+--- a/platform/ios/SCsub
++++ b/platform/ios/SCsub
+@@ -16,6 +16,9 @@ ios_lib = [
+     "os_ios.mm",
+ ]
+ 
++if env.editor_build:
++    ios_lib.append("gdm_player.mm")
++
+ env_ios = env.Clone()
+ ios_lib = env_ios.add_library("ios", ios_lib)
+ 
+diff --git a/platform/web/export/editor_http_server.cpp b/platform/web/export/editor_http_server.cpp
+index 26b9a62..382d3e7 100644
+--- a/platform/web/export/editor_http_server.cpp
++++ b/platform/web/export/editor_http_server.cpp
+@@ -76,7 +76,7 @@ void EditorHTTPServer::_send_response() {
+ 	ERR_FAIL_COND_MSG(len < 4, "Not enough response headers, got: " + itos(len) + ", expected >= 4.");
+ 
+ 	Vector<String> req = psa[0].split(" ", false);
+-	ERR_FAIL_COND_MSG(req.size() < 2, "Invalid protocol or status code.");
++	ERR_FAIL_COND_MSG(req.size() < 3, "Invalid protocol or status code.");
+ 
+ 	// Wrong protocol
+ 	ERR_FAIL_COND_MSG(req[0] != "GET" || req[2] != "HTTP/1.1", "Invalid method or HTTP version.");
+@@ -87,7 +87,15 @@ void EditorHTTPServer::_send_response() {
+ 	const String req_file = path.get_file();
+ 	const String req_ext = path.get_extension();
+ 	const String cache_path = EditorPaths::get_singleton()->get_temp_dir().path_join("web");
+-	const String filepath = cache_path.path_join(req_file);
++	String filepath = cache_path.path_join(req_file);
++#ifdef IOS_ENABLED
++	if (!ios_directory.is_empty()) {
++		if (path != ios_prefix + req_file || !req_file.is_valid_filename()) {
++			return;
++		}
++		filepath = ios_directory.path_join(req_file);
++	}
++#endif
+ 
+ 	if (!mimes.has(req_ext) || !FileAccess::exists(filepath)) {
+ 		String s = "HTTP/1.1 404 Not Found\r\n";
+@@ -104,7 +112,12 @@ void EditorHTTPServer::_send_response() {
+ 	String s = "HTTP/1.1 200 OK\r\n";
+ 	s += "Connection: Close\r\n";
+ 	s += "Content-Type: " + ctype + "\r\n";
+-	s += "Access-Control-Allow-Origin: *\r\n";
++#ifdef IOS_ENABLED
++	if (ios_directory.is_empty())
++#endif
++	{
++		s += "Access-Control-Allow-Origin: *\r\n";
++	}
+ 	s += "Cross-Origin-Opener-Policy: same-origin\r\n";
+ 	s += "Cross-Origin-Embedder-Policy: require-corp\r\n";
+ 	s += "Cache-Control: no-store, max-age=0\r\n";
+@@ -178,7 +191,10 @@ void EditorHTTPServer::_poll() {
+ 		}
+ 
+ 		int read = 0;
+-		ERR_FAIL_COND(req_pos >= 4096);
++		if (req_pos >= (int)sizeof(req_buf) - 1) {
++			_clear_client();
++			return;
++		}
+ 		Error err = peer->get_partial_data(&req_buf[req_pos], 1, read);
+ 		if (err != OK) {
+ 			// Got an error
+diff --git a/platform/web/export/editor_http_server.h b/platform/web/export/editor_http_server.h
+index f5b2a8d..59b36cc 100644
+--- a/platform/web/export/editor_http_server.h
++++ b/platform/web/export/editor_http_server.h
+@@ -39,6 +39,10 @@
+ class EditorHTTPServer : public RefCounted {
+ private:
+ 	Ref<TCPServer> server;
++#ifdef IOS_ENABLED
++	String ios_directory;
++	String ios_prefix;
++#endif
+ 	HashMap<String, String> mimes;
+ 	Ref<StreamPeerTCP> tcp;
+ 	Ref<StreamPeerTLS> tls;
+@@ -62,6 +66,14 @@ private:
+ 	static void _server_thread_poll(void *data);
+ 
+ public:
++#ifdef IOS_ENABLED
++	Error listen_ios_game(const String &p_dir, const String &p_prefix) {
++		ios_directory = p_dir;
++		ios_prefix = p_prefix;
++		return listen(0, IPAddress("127.0.0.1"), false, String(), String());
++	}
++	int ios_port() const { return server->get_local_port(); }
++#endif
+ 	EditorHTTPServer();
+ 	~EditorHTTPServer();
+ 

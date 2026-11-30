@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jogo · Godot Mobile</title>
+<style>
+html,body,canvas {width:100%;height:100%;margin:0;overflow:hidden;background:#16191e}
+canvas {display:block;touch-action:none}
+output {position:absolute;inset:0;display:grid;place-items:center;color:white;font:16px system-ui;pointer-events:none;padding:1rem}
+output:empty {display:none}
+</style>
+<canvas id="game" tabindex="0"></canvas><output id="status">Carregando a Godot…</output>
+<script src="$GODOT_URL"></script>
+<script>
+"use strict";
+const statusText = document.getElementById("status");
+const notify = (event) => window.webkit?.messageHandlers?.godotPlayer?.postMessage(event);
+async function play() {
+  const config = $GODOT_CONFIG;
+  const args = JSON.parse(decodeURIComponent(location.hash.slice(1) || "%5B%5D"));
+  const engine = new Engine(config);
+  await engine.startGame({
+    args, canvas: document.getElementById("game"), persistentPaths: [],
+    onExit: (code) => { statusText.textContent = "Jogo encerrado (" + code + ")"; notify("exit"); },
+    onPrintError: (...parts) => console.error(...parts)
+  });
+  statusText.textContent = "";
+}
+play().catch(error => {
+  statusText.textContent = "Falha ao iniciar: " + String(error);
+  notify(statusText.textContent.slice(0, 512));
+});
+</script>
+</html>

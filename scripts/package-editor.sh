@@ -3,6 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="$(find "$ROOT/input" -type f -name 'libgodot.ios.editor.arm64.a' -print -quit)"
 [[ -n "$LIB" ]] || { echo 'Biblioteca do editor ausente.' >&2; exit 2; }
+source_commit="$(cat "$(dirname "$LIB")/port-commit.txt")"
+[[ "$source_commit" == "$(git -C "$ROOT" rev-parse HEAD)" ]] || { echo 'A biblioteca e o empacotador precisam ser do mesmo commit.' >&2; exit 2; }
 OUT="$ROOT/package"
 APP="$OUT/Payload/GodotMobile.app"
 mkdir -p "$APP"
@@ -54,10 +56,11 @@ chmod 755 "$APP/GodotMobile"
 # O process_args() oficial lê godot_cmdline do Info.plist.
 python3 - "$APP/Info.plist" <<'PY'
 import sys, plistlib
-info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.4", CFBundleVersion="14", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
+info = dict(CFBundleExecutable="GodotMobile", CFBundleIdentifier="org.riftsdev.godotmobile", CFBundleName="Godot Mobile", CFBundleDisplayName="Godot Mobile", CFBundlePackageType="APPL", CFBundleInfoDictionaryVersion="6.0", CFBundleShortVersionString="0.5", CFBundleVersion="15", MinimumOSVersion="15.0", LSRequiresIPhoneOS=True, UIDeviceFamily=[1, 2], UIRequiresFullScreen=True, UILaunchScreen={}, UIFileSharingEnabled=True, LSSupportsOpeningDocumentsInPlace=True, UISupportedInterfaceOrientations=["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"], godot_cmdline=["--project-manager", "--rendering-method", "mobile"])
 info["UISupportedInterfaceOrientations~ipad"] = info["UISupportedInterfaceOrientations"]
 # Experimental local game testing: declare Game Mode support.
 info["LSSupportsGameMode"] = True
+info["UIApplicationSupportsIndirectInputEvents"] = True
 # Loose PNG app icons, supported for sideloaded bundles.
 info["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60"], "UIPrerenderedIcon": True}}
 info["CFBundleIcons~ipad"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": ["AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"], "UIPrerenderedIcon": True}}
@@ -65,6 +68,8 @@ info.update(CFBundleSupportedPlatforms=["iPhoneOS"], DTPlatformName="iphoneos", 
 with open(sys.argv[1], "wb") as f:
     plistlib.dump(info, f)
 PY
+cp "$ROOT/ios/player.html" "$APP/player.html"
+bash "$ROOT/scripts/bundle-web-templates.sh" "$APP"
 cp "$ROOT/upstream/LICENSE.txt" "$APP/LICENSE-Godot.txt"
 cp "$ROOT/upstream/COPYRIGHT.txt" "$APP/COPYRIGHT-Godot.txt"
 if [[ -f "$ROOT/upstream/misc/dist/ios_xcode/PrivacyInfo.xcprivacy" ]]; then
@@ -88,6 +93,6 @@ codesign --force --sign - --timestamp=none "$APP" 2>&1 | tee "$OUT/codesign.txt"
 codesign --verify --strict --verbose=2 "$APP" 2>&1 | tee -a "$OUT/codesign.txt"
 codesign -d --verbose=4 "$APP" 2>&1 | tee -a "$OUT/codesign.txt"
 cd "$OUT"
-zip -q -r Godot-Mobile-iOS-0.4-experimental-resign.ipa Payload
-unzip -tq Godot-Mobile-iOS-0.4-experimental-resign.ipa | tee "$OUT/archive.txt"
+zip -q -r Godot-Mobile-iOS-0.5-experimental-resign.ipa Payload
+unzip -tq Godot-Mobile-iOS-0.5-experimental-resign.ipa | tee "$OUT/archive.txt"
 

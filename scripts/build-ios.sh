@@ -24,6 +24,7 @@ if [[ "$TARGET" == editor ]]; then
   python3 "$ROOT/scripts/patch-ios-instant-preview.py" "$SRC" | tee -a "$OUT/patches.txt"
   python3 "$ROOT/scripts/patch-ios-embedded-preview.py" "$SRC" | tee -a "$OUT/patches.txt"
   python3 "$ROOT/scripts/patch-ios-creation-export.py" "$SRC" | tee -a "$OUT/patches.txt"
+  bash "$ROOT/scripts/apply-evolution.sh" "$SRC"
 fi
 cd "$SRC"
 { git rev-parse HEAD; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; python3 --version; scons --version; } 2>&1 | tee "$OUT/environment.txt"
@@ -43,3 +44,5 @@ if ! compgen -G "$OUT/libgodot*.a" >/dev/null; then
   echo 'Nenhuma biblioteca esperada encontrada.' >&2; exit 3
 fi
 for f in "$OUT"/*.a; do file "$f"; xcrun lipo -info "$f"; done | tee "$OUT/binaries.txt"
+
+git -C "$ROOT" rev-parse HEAD > "$OUT/port-commit.txt"
