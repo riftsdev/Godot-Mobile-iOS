@@ -20,7 +20,7 @@ anchor = '\tvoid _file_option(int p_option, const Vector<String> &p_selected);\n
 replace(header, anchor, anchor + """
 #ifdef IOS_ENABLED
 	AcceptDialog *ios_create_dialog = nullptr;
-	Label *ios_create_path = nullptr;
+	class Label *ios_create_path = nullptr;
 	void _ios_open_create_dialog();
 	void _ios_create_item(int p_option);
 #endif
@@ -157,9 +157,22 @@ replace(node, anchor, """
 #ifdef IOS_ENABLED
 			const String export_path = OS::get_singleton()->get_user_data_dir().path_join("Exports");
 			if (DirAccess::make_dir_recursive_absolute(export_path) == OK) {
-				file_pack_zip->set_current_path(export_path);
+				file_pack_zip->set_current_dir(export_path);
 			} else {
 				file_pack_zip->set_current_path(base_path);
 			}
 #else
 """ + anchor + '#endif\n', 'const String export_path = OS::get_singleton()->get_user_data_dir().path_join("Exports")')
+
+# Also prevent manually selecting an output inside the source folder.
+anchor = '\t\t\tProjectZIPPacker::pack_project_zip(p_file);\n'
+replace(node, anchor, """
+#ifdef IOS_ENABLED
+			const String project_root = ProjectSettings::get_singleton()->get_resource_path().simplify_path().trim_suffix("/");
+			const String zip_path = ProjectSettings::get_singleton()->globalize_path(p_file).simplify_path();
+			if (zip_path.begins_with(project_root + "/")) {
+				show_accept("Escolha uma pasta fora do projeto, por exemplo Documents/Exports.", "Exportar projeto");
+				return;
+			}
+#endif
+""" + anchor, "Escolha uma pasta fora do projeto")
