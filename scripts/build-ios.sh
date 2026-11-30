@@ -23,6 +23,7 @@ if [[ "$TARGET" == editor ]]; then
   python3 "$ROOT/scripts/patch-ios-files.py" "$SRC" | tee -a "$OUT/patches.txt"
   python3 "$ROOT/scripts/patch-ios-instant-preview.py" "$SRC" | tee -a "$OUT/patches.txt"
   python3 "$ROOT/scripts/patch-ios-embedded-preview.py" "$SRC" | tee -a "$OUT/patches.txt"
+  python3 "$ROOT/scripts/patch-ios-creation-export.py" "$SRC" | tee -a "$OUT/patches.txt"
 fi
 cd "$SRC"
 { git rev-parse HEAD; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; python3 --version; scons --version; } 2>&1 | tee "$OUT/environment.txt"
