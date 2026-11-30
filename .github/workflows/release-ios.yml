@@ -1,0 +1,68 @@
+name: iOS - publicar Release pública
+on:
+  workflow_dispatch:
+    inputs:
+      package_run:
+        description: 'ID do empacotamento bem-sucedido (não da compilação)'
+        required: true
+        default: '46258049991'
+        type: string
+  workflow_run:
+    workflows: ['iOS - empacotar editor experimental']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: release-ios-${{ github.event.workflow_run.id || inputs.package_run }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id || inputs.package_run }}
+    steps:
+      - name: Validar empacotamento e baixar IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > run.json
+          jq -e --arg repo "$REPO" '.conclusion == "success" and .head_branch == "main" and .head_repository.full_name == $repo and .path == ".github/workflows/package-editor.yml"' run.json >/dev/null
+          gh run download "$RUN_ID" --repo "$REPO" --name Godot-Mobile-iOS-unsigned --dir dist
+          python3 - <<'PY'
+          import pathlib, plistlib, re, zipfile, hashlib, os
+          paths=list(pathlib.Path("dist").glob("*.ipa"))
+          if len(paths)!=1: raise SystemExit("Expected exactly one IPA")
+          ipa=paths[0]
+          with zipfile.ZipFile(ipa) as z:
+              if z.testzip() is not None: raise SystemExit("Invalid IPA")
+              info=plistlib.loads(z.read("Payload/GodotMobile.app/Info.plist"))
+              if info["CFBundleIdentifier"]!="org.riftsdev.godotmobile": raise SystemExit("Unexpected bundle")
+              version=info["CFBundleShortVersionString"]
+              if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}",version): raise SystemExit("Unexpected version")
+              if not re.fullmatch(r"[A-Za-z0-9._-]+\.ipa",ipa.name): raise SystemExit("Unexpected asset name")
+              if "Payload/GodotMobile.app/GodotMobile" not in z.namelist(): raise SystemExit("Executable missing")
+          digest=hashlib.sha256(ipa.read_bytes()).hexdigest()
+          pathlib.Path("dist/SHA256SUMS.txt").write_text(f"{digest}  {ipa.name}\n")
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              f.write(f"APP_VERSION={version}\nIPA={ipa}\n")
+          PY
+      - name: Publicar Release experimental
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=$(jq -r .head_sha run.json)
+          num=$(jq -r .run_number run.json)
+          tag="v${APP_VERSION}-build.${num}"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists; no assets overwritten."
+            exit 0
+          fi
+          printf '%s\n' "Port experimental não oficial da Godot 4.5 para iOS." "" "IPA precisa de assinatura válida (ex.: AltStore). Não é uma distribuição App Store." "Compilação e empacotamento aprovados; não implica teste no dispositivo." "" "Origem: https://github.com/$REPO/actions/runs/$RUN_ID" "Commit: $sha" "" "Confira SHA256SUMS.txt para verificar a integridade do download." > notes.md
+          gh release create "$tag" "$IPA" dist/SHA256SUMS.txt --repo "$REPO" --target "$sha" --prerelease --title "Godot Mobile iOS $APP_VERSION · Build #$num" --notes-file notes.md
