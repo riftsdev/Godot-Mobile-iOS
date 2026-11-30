@@ -25,7 +25,6 @@ replace(node, anchor, anchor + """
 #include "scene/gui/button.h"
 #include "scene/gui/label.h"
 #include "scene/gui/subviewport_container.h"
-#include "scene/main/canvas_layer.h"
 #include "scene/main/viewport.h"
 #endif
 """, '#include "scene/gui/subviewport_container.h"')
@@ -36,9 +35,6 @@ replacement = anchor + """
 #ifdef IOS_ENABLED
 	// Godot Mobile iOS: optional isolated viewport preview, not the full runtime.
 	if (p_option == PROJECT_IOS_INSTANT_PREVIEW) {
-		if (get_node_or_null(NodePath("GodotMobileInstantPreview"))) {
-			return;
-		}
 		if (Engine::get_singleton()->is_recovery_mode_hint()) {
 			show_accept("Previa indisponivel no modo de recuperacao.", "Godot Mobile");
 			return;
@@ -107,40 +103,10 @@ replacement = anchor + """
 			show_accept("Cena com scripts detectada. Use o Play normal.", "Godot Mobile");
 			return;
 		}
-		CanvasLayer *overlay = memnew(CanvasLayer);
-		overlay->set_name("GodotMobileInstantPreview");
-		overlay->set_layer(100);
-		Panel *panel = memnew(Panel);
-		overlay->add_child(panel);
-		panel->set_mouse_filter(Control::MOUSE_FILTER_STOP);
-		VBoxContainer *layout = memnew(VBoxContainer);
-		panel->add_child(layout);
-		HBoxContainer *bar = memnew(HBoxContainer);
-		layout->add_child(bar);
-		Label *label = memnew(Label);
-		label->set_text("PREVIA EXPERIMENTAL");
-		label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		bar->add_child(label);
-		Button *stop = memnew(Button);
-		stop->set_text("Voltar ao editor");
-		stop->set_custom_minimum_size(Size2(140, 42) * EDSCALE);
-		bar->add_child(stop);
-		stop->connect(SceneStringName(pressed), callable_mp(static_cast<Node *>(overlay), &Node::queue_free));
-		SubViewportContainer *container = memnew(SubViewportContainer);
-		container->set_stretch(true);
-		container->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-		layout->add_child(container);
-		SubViewport *viewport = memnew(SubViewport);
-		viewport->set_use_own_world_3d(true);
-		viewport->set_update_mode(SubViewport::UPDATE_ALWAYS);
-		// Do not forward play inputs to this restricted preview.
-		viewport->set_disable_input(true);
-		container->add_child(viewport);
-		viewport->add_child(instance);
-		add_child(overlay);
-		panel->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
-		layout->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, 8);
-		stop->grab_focus();
+		if (!GameView::open_ios_preview(instance)) {
+			memdelete(instance);
+			show_accept("Nao foi possivel abrir a aba Jogo.", "Godot Mobile");
+		}
 		return;
 	}
 #endif
