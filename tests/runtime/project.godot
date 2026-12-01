@@ -1,0 +1,12 @@
+config_version=5
+
+[application]
+config/name="Evolution Runtime Test"
+run/main_scene="res://first.tscn"
+
+[autoload]
+Session="*res://session.gd"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

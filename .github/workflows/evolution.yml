@@ -1,0 +1,43 @@
+name: Evolution 0.5 · IPA ARM64
+on:
+  push:
+    branches: [evolution-0.5]
+    paths: ['ios/**', 'scripts/**', '.github/workflows/evolution.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: macos-15-intel
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'scons>=4.4,<5' zstandard
+      - run: bash scripts/build-ios.sh editor
+        env:
+          JOBS: '3'
+      - name: Link, verify and package this commit
+        run: |
+          mkdir -p input
+          cp out/editor/*.a out/editor/port-commit.txt input/
+          ln -s work/godot upstream
+          bash scripts/package-editor.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Godot-Mobile-iOS-unsigned
+          path: package/*.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostic
+          path: |
+            out/editor/*.txt
+            out/editor/build.log
+            package/*.txt
+            package/link.log
