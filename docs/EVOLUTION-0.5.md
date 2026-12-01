@@ -22,6 +22,10 @@ A biblioteca estática nativa do port contém Main, OS_IOS e o delegado UIKit. N
 | Código do editor | Oito unidades C++ passaram na verificação de sintaxe com IOS_ENABLED e cabeçalhos gerados da 4.5 em Linux. O build da Apple verifica separadamente Objective-C++, link e empacotamento. |
 | iPhone 13 | As capturas da versão anterior registram 50,31 FPS no editor, 58,55 FPS em WARFRONT e Game Mode ativo. FPS, gamepad físico, teclado e mouse no iOS, memória Metal/WebKit, temperatura e áudio no alto-falante da 0.5 aguardam ensaio no aparelho. |
 
+O WARFRONT: REBORN do repositório riftsdev/FPS3d também entrou em combate por toque no Chromium com o mesmo shell e a Godot 4.5. A captura mostra radar, cronômetro e controles durante a partida na revisão 82cc7fd. A versão instalada no telefone pode diferir desta revisão.
+
+![Partida do WARFRONT no runtime Web em Linux](tests/warfront-web.png)
+
 Para repetir os ensaios, copie tests/runtime para uma pasta temporária, copie ios/player.html para a raiz dessa pasta e instale o template Web 4.5.stable. Execute a Godot 4.5 com --headless --path PASTA --import e depois --headless --path PASTA --export-debug Web /caminho/de/saida/game.html. Crie a pasta de saída antes da exportação. Com Playwright para Python instalado, execute:
 
 ```sh
