@@ -4,6 +4,10 @@ Port experimental **não oficial** do editor original Godot 4.5-stable para iOS,
 
 [**Página de downloads**](https://riftsdev.github.io/Godot-Mobile-iOS/) · [Releases públicas](https://github.com/riftsdev/Godot-Mobile-iOS/releases) · [Reportar problema](https://github.com/riftsdev/Godot-Mobile-iOS/issues)
 
+## Evolution 0.5 experimental
+
+A branch de desenvolvimento integra a execução Web na aba Jogo e a abertura direta de projetos de Documentos. A troca entre editores nativos abertos segue pendente. [Uso, testes e limites da 0.5](docs/EVOLUTION-0.5.md) · [Build ARM64](https://github.com/riftsdev/Godot-Mobile-iOS/actions/runs/46624357108)
+
 ## Download e instalação
 
 Baixe um IPA das Releases públicas, quando disponíveis. Todas as releases são experimentais, não são distribuídas pela App Store e exigem assinatura válida, por exemplo com AltStore Classic. Faça backup dos seus projetos antes de atualizar.
