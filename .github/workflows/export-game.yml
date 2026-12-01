@@ -1,0 +1,116 @@
+name: Exportar projeto Godot 4.5
+on:
+  workflow_call:
+    inputs:
+      format:
+        required: true
+        type: string
+      preset:
+        required: true
+        type: string
+      project:
+        default: '.'
+        type: string
+  workflow_dispatch:
+    inputs:
+      format:
+        type: choice
+        options: [Web, PCK, Windows, Android, iOS]
+        required: true
+      preset:
+        description: Nome exato do preset em export_presets.cfg
+        required: true
+        default: Web
+      project:
+        description: Pasta do projeto no repositório
+        default: '.'
+        required: true
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ${{ inputs.format == 'iOS' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    env:
+      FORMAT: ${{ inputs.format }}
+      PRESET: ${{ inputs.preset }}
+      PROJECT: ${{ inputs.project }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Instalar Godot oficial e templates selecionados
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.5-stable/Godot_v4.5-stable
+          case "$FORMAT" in
+            Web) members='templates/web*.zip' ;;
+            Windows) members='templates/windows_*' ;;
+            Android) members='templates/android*' ;;
+            iOS) members='templates/ios.zip' ;;
+            PCK) members='' ;;
+            *) exit 2 ;;
+          esac
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            os=macos.universal
+            hash=abb7cabe99fead0bd63ce03bd8c611734b2941f9b90051e8e3b5c6691527954d
+            editor="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+            templates="$HOME/Library/Application Support/Godot/export_templates/4.5.stable"
+          else
+            os=linux.x86_64
+            hash=c7316e1fd782ad276a4d985a7673b5976eaaa8d90561a2bea5289210dc53e9ba
+            editor="$RUNNER_TEMP/Godot_v4.5-stable_linux.x86_64"
+            templates="$HOME/.local/share/godot/export_templates/4.5.stable"
+          fi
+          curl -fsSL --retry 3 "${base}_${os}.zip" -o editor.zip
+          echo "$hash  editor.zip" | shasum -a 256 -c -
+          unzip -qo editor.zip
+          "$editor" --version
+          echo "EDITOR_BIN=$editor" >> "$GITHUB_ENV"
+          if [[ -n "$members" ]]; then
+            curl -fsSL --retry 3 "${base}_export_templates.tpz" -o templates.tpz
+            echo '375d83b661794f91746d2dec9b569a99d4d24f85a70c4ec0068aafb18b551d53  templates.tpz' | shasum -a 256 -c -
+            mkdir -p "$templates"
+            unzip -jq templates.tpz "$members" -d "$templates"
+          fi
+      - name: Importar, compilar e verificar
+        shell: bash
+        run: |
+          set -euo pipefail
+          project_path="$(cd -- "$PROJECT" && pwd -P)"
+          case "$project_path/" in "$GITHUB_WORKSPACE/"*) ;; *) exit 2 ;; esac
+          test -f "$project_path/project.godot"
+          test -f "$project_path/export_presets.cfg"
+          out="$RUNNER_TEMP/game-export"
+          mkdir -p "$out"
+          "$EDITOR_BIN" --headless --path "$project_path" --import
+          cli=("$EDITOR_BIN" --headless --path "$project_path")
+          case "$FORMAT" in
+            PCK) "${cli[@]}" --export-pack "$PRESET" "$out/game.pck"; test "$(head -c4 "$out/game.pck")" = GDPC ;;
+            Web) "${cli[@]}" --export-debug "$PRESET" "$out/index.html"; test -s "$out/index.wasm"; test -s "$out/index.pck" ;;
+            Windows) "${cli[@]}" --export-debug "$PRESET" "$out/game.exe"; file "$out/game.exe" | grep -q 'PE32' ;;
+            Android)
+              "${cli[@]}" --export-debug "$PRESET" "$out/game.apk"
+              signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+              "$signer" verify "$out/game.apk"
+              ;;
+            iOS)
+              xcode_dir="$RUNNER_TEMP/game-xcode"
+              mkdir -p "$xcode_dir" "$out/Payload"
+              "${cli[@]}" --export-debug "$PRESET" "$xcode_dir/Game.xcodeproj"
+              xcodebuild -project "$xcode_dir/Game.xcodeproj" -scheme Game -configuration Debug -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/game-derived" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+              app="$RUNNER_TEMP/game-derived/Build/Products/Debug-iphoneos/Game.app"
+              binary="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
+              xcrun lipo "$app/$binary" -verify_arch arm64
+              ditto "$app" "$out/Payload/Game.app"
+              (cd "$out" && zip -qr game-resign.ipa Payload && unzip -tq game-resign.ipa)
+              mv "$out/Payload" "$RUNNER_TEMP/exported-payload"
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-${{ inputs.format }}
+          path: ${{ runner.temp }}/game-export/
+          if-no-files-found: error
